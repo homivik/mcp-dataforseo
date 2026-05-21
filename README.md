@@ -6,6 +6,7 @@ A zero-dependency MCP (Model Context Protocol) server that connects Claude Code 
 
 | Tool | What it does |
 |------|-------------|
+| `get_locations` | Search for location codes by country or city name — use this first when targeting a specific market |
 | `keyword_search_volume` | Monthly search volume, competition, and CPC for a list of keywords |
 | `keyword_ideas` | Related keyword suggestions expanded from seed keywords (up to 30 results) |
 | `keyword_ad_traffic` | Estimated Google Ads clicks and cost at a given CPC bid for next month |
@@ -78,6 +79,20 @@ Claude will automatically call the `keyword_search_volume` tool and return the d
 ---
 
 ## Configuration
+
+### Finding your location code
+
+Use the `get_locations` tool directly in Claude — just say something like *"what's the location code for South Korea?"* and Claude will call it automatically.
+
+You can also query the DataForSEO API directly:
+```
+GET https://api.dataforseo.com/v3/keywords_data/google_ads/locations
+```
+(requires Basic Auth with your login:password)
+
+Common codes: Japan = `1009756`, United States = `2840`, United Kingdom = `2826`, South Korea = `1009775`.
+
+---
 
 The server defaults to **Japan / Japanese**. You can override via env vars:
 

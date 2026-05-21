@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * DataForSEO MCP Server (stdio, no external deps)
- * Tools: keyword_search_volume, keyword_ideas, keyword_ad_traffic
+ * Tools: keyword_search_volume, keyword_ideas, keyword_ad_traffic, get_locations
  *
  * Config via env vars:
  *   DATAFORSEO_LOGIN     — your DataForSEO account email
@@ -28,6 +28,17 @@ async function dfsPost(path, body) {
     method: "POST",
     headers: { Authorization: AUTH, "Content-Type": "application/json" },
     body: JSON.stringify(body),
+  });
+  const json = await res.json();
+  if (!res.ok || json.status_code !== 20000) {
+    throw new Error(`API error ${json.status_code}: ${json.status_message}`);
+  }
+  return json;
+}
+
+async function dfsGet(path) {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    headers: { Authorization: AUTH },
   });
   const json = await res.json();
   if (!res.ok || json.status_code !== 20000) {
@@ -85,6 +96,21 @@ async function keywordIdeas({ keywords, limit = 30 }) {
   return { credits_used: credits, total_ideas: all.length, shown: shown.length, results: rows };
 }
 
+async function getLocations({ search }) {
+  const json = await dfsGet("/v3/keywords_data/google_ads/locations");
+  const all = json.tasks?.[0]?.result ?? [];
+  const q = search?.toLowerCase() ?? "";
+  const matches = q
+    ? all.filter((l) => l.location_name?.toLowerCase().includes(q) || l.country_iso_code?.toLowerCase().includes(q))
+    : all;
+  return matches.slice(0, 20).map((l) => ({
+    location_code: l.location_code,
+    location_name: l.location_name,
+    country_iso_code: l.country_iso_code,
+    location_type: l.location_type,
+  }));
+}
+
 async function keywordAdTraffic({ keywords, bid_jpy = 500 }) {
   const res = await dfsPost("/v3/keywords_data/google_ads/ad_traffic_by_keywords/live", [{
     keywords,
@@ -111,6 +137,20 @@ async function keywordAdTraffic({ keywords, bid_jpy = 500 }) {
 // ── Tool registry ─────────────────────────────────────────────────
 
 const TOOLS = [
+  {
+    name: "get_locations",
+    description: "Search for DataForSEO location codes by country or city name. Use this to look up the location_code before calling keyword tools when the user mentions a specific country or region.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        search: {
+          type: "string",
+          description: "Country or city name to search for (e.g. \"Japan\", \"United States\", \"London\"). Leave empty to list the first 20 locations.",
+        },
+      },
+      required: [],
+    },
+  },
   {
     name: "keyword_search_volume",
     description: "Get monthly search volume, competition level, and CPC data for keywords via Google Ads (DataForSEO).",
@@ -201,9 +241,10 @@ async function handleMessage(msg) {
     const { name, arguments: args } = params;
     try {
       let data;
-      if (name === "keyword_search_volume") data = await keywordSearchVolume(args);
+      if (name === "keyword_search_volume")  data = await keywordSearchVolume(args);
       else if (name === "keyword_ideas")     data = await keywordIdeas(args);
       else if (name === "keyword_ad_traffic") data = await keywordAdTraffic(args);
+      else if (name === "get_locations")     data = await getLocations(args);
       else return error(id, -32601, `Unknown tool: ${name}`);
 
       return success(id, {
